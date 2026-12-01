@@ -58,6 +58,13 @@ export class Crafting {
     } else if (recipe.id === 'cook') {
       player.addItem('cooked', 1);
       this.say('Roast meat ready. Eat it with Q when hunger bites.');
+    } else if (recipe.id === 'pyre') {
+      // The pyre rises where the player stands, a step ahead of them.
+      const fx = player.x + Math.cos(player.aimAngle) * 46;
+      const fy = player.y + Math.sin(player.aimAngle) * 46;
+      this.world.addPyre(fx, fy);
+      player.built += 1;
+      this.say('Signal Pyre lit. The smoke climbs — dawn brings the way out.');
     } else if (recipe.id === 'torch') {
       player.addItem('torch', 1);
       this.say('Ember Torch lit. The dark shrinks around you.');

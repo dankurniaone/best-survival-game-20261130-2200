@@ -34,7 +34,7 @@ export class Hud {
     }
     this.drawBars(ctx, player);
     this.drawDayDial(ctx, world);
-    this.drawHotbar(ctx, player, crafting);
+    this.drawHotbar(ctx, player, crafting, world);
     this.drawObjective(ctx);
     if (this.toastTimer > 0) this.drawToast(ctx);
     if (crafting.open) this.drawCrafting(ctx, game);
@@ -146,13 +146,14 @@ export class Hud {
     ctx.fillText(world.weather, cx, cy + 52);
   }
 
-  drawHotbar(ctx, player, crafting) {
+  drawHotbar(ctx, player, crafting, world) {
     const slots = [
       { key: '1', label: 'Campfire', count: null, ready: player.canAfford(RECIPES[0].cost) },
       { key: '2', label: 'Torch', count: null, ready: player.canAfford(RECIPES[1].cost), owned: player.hasTorch },
       { key: '3', label: 'Spear', count: null, ready: player.canAfford(RECIPES[2].cost), owned: player.hasSpear },
       { key: '4', label: 'Bandage', count: null, ready: player.canAfford(RECIPES[3].cost) },
       { key: '5', label: 'Cook', count: player.inventory.meat, ready: player.inventory.meat > 0 },
+      { key: '6', label: 'Pyre', count: null, ready: player.canAfford(RECIPES[5].cost), owned: world.pyreLit },
     ];
     const w = 74;
     const gap = 8;
@@ -224,7 +225,7 @@ export class Hud {
   drawCrafting(ctx, game) {
     const { player, crafting } = game;
     const w = 520;
-    const h = 86 + RECIPES.length * 52;
+    const h = 86 + RECIPES.length * 64;
     const x = (VIEW_W - w) / 2;
     const y = (VIEW_H - h) / 2 - 20;
     ctx.fillStyle = 'rgba(8, 12, 9, 0.55)';
@@ -248,7 +249,7 @@ export class Hud {
       const selected = crafting.selected === i;
       if (selected) {
         ctx.fillStyle = 'rgba(201, 168, 106, 0.28)';
-        ctx.fillRect(x + 10, ry - 20, w - 20, 46);
+        ctx.fillRect(x + 10, ry - 20, w - 20, 58);
       }
       ctx.fillStyle = afford ? CREAM : '#8a7f66';
       ctx.font = 'bold 15px Georgia, serif';
@@ -257,11 +258,14 @@ export class Hud {
       ctx.fillStyle = DIM;
       const cost = Object.entries(r.cost).map(([item, n]) => `${n} ${ITEM_NAMES[item]}`).join(' + ');
       ctx.fillText(`${cost}${r.needsFire ? ' · needs campfire' : ''}`, x + 22, ry + 16);
+      ctx.font = 'italic 12px Georgia, serif';
+      ctx.fillStyle = '#a89a76';
+      ctx.fillText(r.desc, x + 22, ry + 32);
       ctx.textAlign = 'right';
       ctx.fillStyle = afford ? '#7fb069' : '#c96a5a';
       ctx.fillText(afford ? 'can craft' : 'missing', x + w - 22, ry);
       ctx.textAlign = 'left';
-      ry += 52;
+      ry += 64;
     }
     if (crafting.messageTimer > 0) {
       ctx.fillStyle = '#ffb347';
@@ -288,12 +292,12 @@ export class Hud {
       'You are Wren, a wayfarer caught in the vale when the embers fell.',
       'Gather wood, stone and berries. Build a campfire before dark.',
       'Craft a torch and a spear. The wolves come out at night.',
-      'Eat when hunger bites. Stay warm. Survive three days.',
+      'Eat when hunger bites. Stay warm. Light the Signal Pyre — or survive three days.',
     ];
     lines.forEach((line, i) => ctx.fillText(line, VIEW_W / 2, 290 + i * 26));
     ctx.fillStyle = CREAM;
     ctx.font = 'bold 16px Georgia, serif';
-    ctx.fillText('WASD move · Mouse aim · Click chop / attack · E gather · C craft · Q eat · Space dodge · Shift sprint', VIEW_W / 2, 440);
+    ctx.fillText('WASD move · Mouse aim · Click chop / attack · F feed fire · C craft · Q eat · Space dodge · Shift sprint', VIEW_W / 2, 440);
     ctx.fillStyle = '#ffd94a';
     ctx.font = 'bold 22px Georgia, serif';
     ctx.globalAlpha = game.titleBlink ? 1 : 0.3;
@@ -336,10 +340,15 @@ export class Hud {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd94a';
     ctx.font = 'bold 52px Georgia, serif';
-    ctx.fillText('Three dawns survived', VIEW_W / 2, 280);
+    ctx.fillText(game.world.pyreLit ? 'The pyre answers' : 'Three dawns survived', VIEW_W / 2, 280);
     ctx.fillStyle = CREAM;
     ctx.font = '20px Georgia, serif';
-    ctx.fillText(`Wren walks out of Emberfall Vale — ${game.player.gathered} gathered, ${game.player.built} built, ${game.player.kills} creatures bested.`, VIEW_W / 2, 330);
+    ctx.fillText(
+      game.world.pyreLit
+        ? `Smoke climbs over Emberfall Vale — Wren walks out at dawn, ${game.player.gathered} gathered, ${game.player.built} built, ${game.player.kills} creatures bested.`
+        : `Wren walks out of Emberfall Vale — ${game.player.gathered} gathered, ${game.player.built} built, ${game.player.kills} creatures bested.`,
+      VIEW_W / 2, 330,
+    );
     ctx.font = '16px Georgia, serif';
     ctx.fillStyle = DIM;
     ctx.fillText('Press R to play again', VIEW_W / 2, 380);

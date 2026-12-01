@@ -59,19 +59,7 @@ export class Renderer {
     g.beginPath();
     g.ellipse(p.x, p.y, p.rx + 6, p.ry + 4, 0, 0, Math.PI * 2);
     g.stroke();
-    // Tufts and flowers are painted into the ground for speed.
-    for (const t of world.tufts) {
-      g.strokeStyle = 'rgba(52, 96, 44, 0.85)';
-      g.lineWidth = 1.4;
-      g.beginPath();
-      g.moveTo(t.x - 3, t.y);
-      g.lineTo(t.x - 4 + t.lean, t.y - t.h);
-      g.moveTo(t.x, t.y);
-      g.lineTo(t.x + t.lean, t.y - t.h - 2);
-      g.moveTo(t.x + 3, t.y);
-      g.lineTo(t.x + 4 + t.lean, t.y - t.h);
-      g.stroke();
-    }
+    // Tufts are painted into the ground for speed.
     for (const f of world.flowers) {
       g.fillStyle = f.color;
       g.beginPath();
@@ -114,6 +102,7 @@ export class Renderer {
     ctx.save();
     ctx.translate(-Math.round(camX), -Math.round(camY));
     ctx.drawImage(this.ground, 0, 0);
+    this.drawTufts(ctx, world);
     this.drawFires(ctx, world);
     this.drawBushes(ctx, world);
     this.drawRocks(ctx, world);
@@ -127,6 +116,23 @@ export class Renderer {
     this.drawLighting(ctx, game, camX, camY);
     this.drawWeather(ctx, world);
     this.drawVignette(ctx, player);
+  }
+
+  // Grass tufts are drawn live, not baked into the ground: a tuft the
+  // player pulls for fiber has to vanish where it stood.
+  drawTufts(ctx, world) {
+    ctx.strokeStyle = 'rgba(52, 96, 44, 0.85)';
+    ctx.lineWidth = 1.4;
+    for (const t of world.tufts) {
+      ctx.beginPath();
+      ctx.moveTo(t.x - 3, t.y);
+      ctx.lineTo(t.x - 4 + t.lean, t.y - t.h);
+      ctx.moveTo(t.x, t.y);
+      ctx.lineTo(t.x + t.lean, t.y - t.h - 2);
+      ctx.moveTo(t.x + 3, t.y);
+      ctx.lineTo(t.x + 4 + t.lean, t.y - t.h);
+      ctx.stroke();
+    }
   }
 
   drawFires(ctx, world) {
@@ -143,16 +149,21 @@ export class Renderer {
         continue;
       }
       const fl = Math.sin(f.flicker) * 0.5 + 0.5;
+      // A pyre stands taller than a campfire: a wider stone ring and
+      // a flame half again as high, so it reads from across the vale.
+      const ringN = f.pyre ? 10 : 7;
+      const ringRX = f.pyre ? 24 : 18;
+      const ringRY = f.pyre ? 16 : 12;
       ctx.fillStyle = '#6f6f6f';
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2;
+      for (let i = 0; i < ringN; i++) {
+        const a = (i / ringN) * Math.PI * 2;
         ctx.beginPath();
-        ctx.arc(f.x + Math.cos(a) * 18, f.y + Math.sin(a) * 12, 6, 0, Math.PI * 2);
+        ctx.arc(f.x + Math.cos(a) * ringRX, f.y + Math.sin(a) * ringRY, f.pyre ? 6 : 5, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.fillStyle = '#3d2b1d';
       ctx.beginPath();
-      ctx.ellipse(f.x, f.y, 15, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(f.x, f.y, f.pyre ? 19 : 15, f.pyre ? 13 : 10, 0, 0, Math.PI * 2);
       ctx.fill();
       // Flame: three teardrops that wobble with the flicker.
       const flame = (h, w, color) => {
@@ -164,9 +175,10 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
       };
-      flame(34 + fl * 8, 13, '#ff7a1a');
-      flame(26 + fl * 6, 9, '#ffb347');
-      flame(16 + fl * 5, 5.5, '#ffe08a');
+      const scale = f.pyre ? 1.9 : 1;
+      flame((34 + fl * 8) * scale, 13 * scale, '#ff7a1a');
+      flame((26 + fl * 6) * scale, 9 * scale, '#ffb347');
+      flame((16 + fl * 5) * scale, 5.5 * scale, '#ffe08a');
     }
   }
 
@@ -265,6 +277,7 @@ export class Renderer {
       ctx.save();
       ctx.globalAlpha = alpha;
       if (c.kind === 'rabbit') this.drawRabbit(ctx, c);
+      else if (c.kind === 'boar') this.drawBoar(ctx, c);
       else this.drawWolf(ctx, c);
       ctx.restore();
       if (!c.dead && c.health < c.maxHealth) {
@@ -308,6 +321,68 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(r.x + dir * 11, r.y - 6 - hop, 1.6, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  drawBoar(ctx, b) {
+    const dir = Math.cos(b.angle) >= 0 ? 1 : -1;
+    const charging = b.state === 'charge';
+    const warn = b.state === 'warn';
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(b.x, b.y + 12, 20, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const body = b.hitFlash > 0 ? '#ffffff' : '#6b4a2c';
+    // Body: low, heavy, bristled.
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(b.x, b.y, 21, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Head, lowered when warning or charging.
+    const hy = warn || charging ? b.y + 2 : b.y - 6;
+    ctx.beginPath();
+    ctx.arc(b.x + dir * 19, hy, 10, 0, Math.PI * 2);
+    ctx.fill();
+    // Snout and one white tusk.
+    ctx.fillStyle = '#4a3220';
+    ctx.beginPath();
+    ctx.ellipse(b.x + dir * 28, hy + 2, 6, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#f2e8c9';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(b.x + dir * 26, hy + 4);
+    ctx.lineTo(b.x + dir * 30, hy - 2);
+    ctx.stroke();
+    // Bristle ridge along the back.
+    ctx.strokeStyle = body;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(b.x - 16, b.y - 10);
+    ctx.lineTo(b.x - 6, b.y - 16);
+    ctx.lineTo(b.x + 4, b.y - 15);
+    ctx.lineTo(b.x + 14, b.y - 11);
+    ctx.stroke();
+    // Legs.
+    ctx.strokeStyle = '#4a3220';
+    ctx.lineWidth = 4;
+    for (const lx of [-11, -3, 6, 12]) {
+      ctx.beginPath();
+      ctx.moveTo(b.x + lx, b.y + 9);
+      ctx.lineTo(b.x + lx, b.y + 16);
+      ctx.stroke();
+    }
+    // Eyes: red while it means to charge.
+    ctx.fillStyle = warn || charging ? '#ff5a3c' : '#2b2118';
+    ctx.beginPath();
+    ctx.arc(b.x + dir * 22, hy - 3, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    // The warning: a mark above the boar while it paws the ground.
+    if (warn) {
+      ctx.fillStyle = '#ff5a3c';
+      ctx.font = 'bold 20px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('!', b.x, b.y - 28);
+    }
   }
 
   drawWolf(ctx, w) {
@@ -526,7 +601,7 @@ export class Renderer {
       for (const f of world.fires) {
         if (!f.lit) continue;
         const flicker = 1 + Math.sin(f.flicker) * 0.06;
-        hole(f.x - camX, f.y - camY, CAMPFIRE_LIGHT * flicker, 0.96);
+        hole(f.x - camX, f.y - camY, (f.pyre ? 420 : CAMPFIRE_LIGHT) * flicker, 0.96);
       }
       if (player.hasTorch && player.torchFuel > 0) {
         hole(player.x - camX, player.y - camY, TORCH_LIGHT, 0.9);
@@ -542,12 +617,13 @@ export class Renderer {
       for (const f of world.fires) {
         if (!f.lit) continue;
         const flicker = 1 + Math.sin(f.flicker) * 0.08;
-        const g = ctx.createRadialGradient(f.x - camX, f.y - camY, 0, f.x - camX, f.y - camY, 150 * flicker);
+        const glowR = f.pyre ? 260 : 150;
+        const g = ctx.createRadialGradient(f.x - camX, f.y - camY, 0, f.x - camX, f.y - camY, glowR * flicker);
         g.addColorStop(0, 'rgba(255, 150, 50, 0.20)');
         g.addColorStop(1, 'rgba(255, 150, 50, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(f.x - camX, f.y - camY, 150 * flicker, 0, Math.PI * 2);
+        ctx.arc(f.x - camX, f.y - camY, glowR * flicker, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();

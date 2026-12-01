@@ -6,7 +6,7 @@
 import { WORLD_W, WORLD_H } from './config.js';
 
 export const SCENES = {
-  'dawn-gather': 'Morning: Wren chops a pine by her campfire, pack full of the morning gather.',
+  'signal-pyre': 'Dusk, day three: the Signal Pyre burns tall while wolves wait at the edge of its light.',
   'night-wolves': 'Night: wolves close in on the campfire light while Wren holds a torch.',
   'crafting': 'Dusk: the crafting panel open, camp built, stores laid out for the night.',
   'storm-hunt': 'Rain, day two: Wren spears a wolf while a rabbit breaks for cover.',
@@ -32,28 +32,30 @@ export function stageScene(game, name) {
   world.fires = [];
   crafting.close();
 
-  if (name === 'dawn-gather') {
-    world.time = 0.1;
-    world.day = 1;
+  if (name === 'signal-pyre') {
+    world.time = 0.56;
+    world.day = 3;
     world.weather = 'clear';
-    player.inventory = { wood: 6, stone: 4, fiber: 3, berries: 5, meat: 0, cooked: 1 };
-    player.gathered = 13;
-    const fire = world.addCampfire(cx + 130, cy + 60);
-    fire.fuel = 90;
-    // A pine right in front of Wren, already twice-struck.
-    const tree = world.trees.reduce((best, t) => {
-      const d = Math.hypot(t.x - (cx + 60), t.y - (cy - 40));
-      return !best || d < best.d ? { t, d } : best;
-    }, null).t;
-    tree.x = cx + 60;
-    tree.y = cy - 40;
-    tree.hits = 1;
-    player.aimAngle = Math.atan2(tree.y - cy, tree.x - cx);
-    player.swingTimer = 0.16;
-    player.swingDuration = 0.32;
-    player.swingDidHit = true;
-    hud.objective = 'Gather wood and stone — build a campfire before dark.';
-    hud.say('Pine struck twice — one more swing fells it. +4 Wood.', 6);
+    player.inventory = { wood: 0, stone: 0, fiber: 1, berries: 2, meat: 0, cooked: 1 };
+    player.gathered = 41;
+    player.built = 2;
+    player.kills = 3;
+    // The pyre itself, tall and lit, with a small campfire beside it.
+    const pyre = world.addPyre(cx + 130, cy - 20);
+    const fire = world.addCampfire(cx - 150, cy + 80);
+    fire.fuel = 70;
+    // Two wolves at the edge of the pyre light, held back by it.
+    const spots = [[cx + 280, cy - 110], [cx - 290, cy - 60]];
+    for (const [wx, wy] of spots) {
+      creatures.spawnWolf(player);
+      const w = creatures.list[creatures.list.length - 1];
+      w.x = wx;
+      w.y = wy;
+      w.angle = Math.atan2(cy - wy, cx - wx);
+    }
+    player.aimAngle = Math.atan2(-20, 130);
+    hud.objective = 'Day 3 — the Signal Pyre burns. Dawn brings the way out.';
+    hud.say('The pyre is lit. Hold the light until dawn.', 6);
   } else if (name === 'night-wolves') {
     world.time = 0.78;
     world.day = 1;

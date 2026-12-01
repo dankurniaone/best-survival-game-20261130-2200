@@ -1,7 +1,8 @@
 // Emberfall Vale — creatures: rabbits that flee and feed you, ember
-// wolves that hunt you after dark, and fireflies that mark the night.
-// Each one has one job: wander, flee, or hunt.
-import { WOLF_HEALTH, WOLF_SPEED, WOLF_BITE_DAMAGE, WOLF_BITE_COOLDOWN, RABBIT_HEALTH, RABBIT_SPEED, WORLD_W, WORLD_H } from './config.js';
+// wolves that hunt you after dark, bramble boars that charge by day,
+// and fireflies that mark the night.
+// Each one has one job: wander, flee, hunt, or charge.
+import { WOLF_HEALTH, WOLF_SPEED, WOLF_BITE_DAMAGE, WOLF_BITE_COOLDOWN, RABBIT_HEALTH, RABBIT_SPEED, BOAR_HEALTH, BOAR_SPEED, BOAR_CHARGE_SPEED, BOAR_DAMAGE, BOAR_CHARGE_RANGE, BOAR_WARN_TIME, WORLD_W, WORLD_H } from './config.js';
 import { mulberry32, range, dist, angleTo, clamp } from './random.js';
 
 export class Creatures {
@@ -16,6 +17,25 @@ export class Creatures {
     }
     // A few rabbits graze from the start so the vale feels alive.
     for (let i = 0; i < 6; i++) this.spawnRabbit();
+    // Two boars work the meadow by the pond: the daytime threat.
+    for (let i = 0; i < 2; i++) this.spawnBoar();
+  }
+
+  spawnBoar() {
+    // Boars graze the meadow ringing the pond.
+    const a = this.rand() * Math.PI * 2;
+    const r = 380 + this.rand() * 160;
+    const x = clamp(this.world.pond.x + Math.cos(a) * r, 150, WORLD_W - 150);
+    const y = clamp(this.world.pond.y + Math.sin(a) * r, 150, WORLD_H - 150);
+    const boar = {
+      kind: 'boar', x, y, radius: 16, health: BOAR_HEALTH, maxHealth: BOAR_HEALTH,
+      speed: BOAR_SPEED, angle: this.rand() * Math.PI * 2, state: 'graze',
+      stateTimer: range(this.rand, 1, 3), dead: false, hitFlash: 0,
+      warnTimer: 0, chargeTimer: 0, chargeAngle: 0, recoverTimer: 0,
+      wanderX: x, wanderY: y,
+    };
+    this.arm(boar);
+    this.list.push(boar);
   }
 
   spawnRabbit() {
@@ -69,6 +89,7 @@ export class Creatures {
       if (c.dead) continue;
       c.hitFlash = Math.max(0, c.hitFlash - dt * 4);
       if (c.kind === 'rabbit') this.updateRabbit(dt, c, player);
+      else if (c.kind === 'boar') this.updateBoar(dt, c, player);
       else this.updateWolf(dt, c, player);
     }
     this.list = this.list.filter((c) => !c.dead || c.fadeTimer > 0);
@@ -78,6 +99,9 @@ export class Creatures {
     // Keep the vale stocked with rabbits.
     const rabbits = this.list.filter((c) => c.kind === 'rabbit' && !c.dead).length;
     if (rabbits < 5 && this.rand() < dt * 0.25) this.spawnRabbit();
+    // And with boars: the meadow never stays empty for long.
+    const boars = this.list.filter((c) => c.kind === 'boar' && !c.dead).length;
+    if (boars < 2 && this.rand() < dt * 0.05) this.spawnBoar();
     for (const f of this.fireflies) {
       f.phase += dt * f.speed * 0.12;
       f.x += Math.cos(f.phase) * 9 * dt;
@@ -112,6 +136,70 @@ export class Creatures {
     }
     r.x = clamp(r.x, 40, WORLD_W - 40);
     r.y = clamp(r.y, 40, WORLD_H - 40);
+  }
+
+  updateBoar(dt, b, player) {
+    const night = this.world.isNight();
+    const dPlayer = dist(b.x, b.y, player.x, player.y);
+    if (b.state === 'warn') {
+      // Paws the ground, head down, facing the player: the warning.
+      b.warnTimer -= dt;
+      b.angle = angleTo(b.x, b.y, player.x, player.y);
+      if (b.warnTimer <= 0) {
+        b.state = 'charge';
+        b.chargeTimer = 1.1;
+        b.chargeAngle = angleTo(b.x, b.y, player.x, player.y);
+      }
+      return;
+    }
+    if (b.state === 'charge') {
+      b.chargeTimer -= dt;
+      b.x += Math.cos(b.chargeAngle) * BOAR_CHARGE_SPEED * dt;
+      b.y += Math.sin(b.chargeAngle) * BOAR_CHARGE_SPEED * dt;
+      if (!player.dead && dPlayer < b.radius + 16) {
+        player.hurt(BOAR_DAMAGE, b.x, b.y);
+        b.state = 'recover';
+        b.recoverTimer = 1.6;
+      } else if (b.chargeTimer <= 0) {
+        b.state = 'recover';
+        b.recoverTimer = 1.6;
+      }
+      b.x = clamp(b.x, 40, WORLD_W - 40);
+      b.y = clamp(b.y, 40, WORLD_H - 40);
+      return;
+    }
+    if (b.state === 'recover') {
+      b.recoverTimer -= dt;
+      b.x += Math.cos(b.angle) * b.speed * 0.25 * dt;
+      b.y += Math.sin(b.angle) * b.speed * 0.25 * dt;
+      if (b.recoverTimer <= 0) b.state = 'graze';
+      b.x = clamp(b.x, 40, WORLD_W - 40);
+      b.y = clamp(b.y, 40, WORLD_H - 40);
+      return;
+    }
+    // Graze: wander the meadow. By day, a close player gets a warning.
+    if (!night && !player.dead && dPlayer < BOAR_CHARGE_RANGE) {
+      b.state = 'warn';
+      b.warnTimer = BOAR_WARN_TIME;
+      b.angle = angleTo(b.x, b.y, player.x, player.y);
+      return;
+    }
+    b.stateTimer -= dt;
+    if (b.stateTimer <= 0) {
+      b.stateTimer = range(this.rand, 1.5, 4);
+      b.angle = this.rand() * Math.PI * 2;
+      b.wanderX = clamp(b.x + Math.cos(b.angle) * 90, 60, WORLD_W - 60);
+      b.wanderY = clamp(b.y + Math.sin(b.angle) * 90, 60, WORLD_H - 60);
+    }
+    const d = dist(b.x, b.y, b.wanderX, b.wanderY);
+    if (d > 8) {
+      const a = angleTo(b.x, b.y, b.wanderX, b.wanderY);
+      b.x += Math.cos(a) * b.speed * 0.45 * dt;
+      b.y += Math.sin(a) * b.speed * 0.45 * dt;
+      b.angle = a;
+    }
+    b.x = clamp(b.x, 40, WORLD_W - 40);
+    b.y = clamp(b.y, 40, WORLD_H - 40);
   }
 
   updateWolf(dt, w, player) {

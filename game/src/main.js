@@ -111,14 +111,20 @@ class EmberfallVale {
         this.audio.pickup();
       } else if (result.kind === 'picked') {
         this.audio.pickup();
-        this.addParticles(result.x, result.y, '#c94f6d', 10);
-        this.addFloater(result.x, result.y - 30, `+${result.amount} Berries`, '#e88aa5');
+        if (result.item === 'fiber') {
+          this.addParticles(result.x, result.y, '#7fae5a', 8);
+          this.addFloater(result.x, result.y - 30, `+${result.amount} Fiber`, '#a8d18a');
+        } else {
+          this.addParticles(result.x, result.y, '#c94f6d', 10);
+          this.addFloater(result.x, result.y - 30, `+${result.amount} Berries`, '#e88aa5');
+        }
       }
     } else if (result.type === 'hit') {
       this.audio.hit();
       this.addParticles(result.x, result.y, '#e05252', 10);
       this.renderer.addShake(3);
       if (result.creature === 'rabbit') this.addFloater(result.x, result.y - 24, '+1 Raw Meat', '#d97b6c');
+      if (result.creature === 'boar') this.addFloater(result.x, result.y - 24, '+2 Raw Meat', '#d97b6c');
     } else if (result.type === 'miss') {
       this.audio.swing();
     }
@@ -159,6 +165,18 @@ class EmberfallVale {
         this.addFloater(this.player.x, this.player.y - 30, ate === 'cooked' ? '+40 Hunger' : '+14 Hunger', '#e8a34c');
       } else {
         this.hud.say('Nothing to eat — gather berries from the bushes.', 3);
+      }
+    }
+    // F feeds a campfire: two wood for a longer night by the light.
+    if (this.input.pressed('f')) {
+      const fire = this.world.nearestFire(this.player.x, this.player.y, 90);
+      if (fire && fire.lit && !fire.pyre && this.player.inventory.wood >= 2) {
+        this.player.inventory.wood -= 2;
+        fire.fuel = Math.min(100, fire.fuel + 45);
+        this.addFloater(fire.x, fire.y - 30, '+45 Fire', '#ffb347');
+        this.audio.pickup();
+      } else if (fire && fire.lit && !fire.pyre) {
+        this.hud.say('Need 2 wood to feed the fire.', 3);
       }
     }
     if (this.crafting.open) {
@@ -211,11 +229,26 @@ class EmberfallVale {
       this.lastDay = this.world.day;
       this.audio.dawnChime();
       this.hud.say(`Day ${this.world.day} dawns. The vale is yours — for now.`, 5);
-      this.hud.objective = `Day ${this.world.day} — gather, craft, and be ready for night.`;
+      // The objective points at the pyre from day two on: gather for
+      // it, or hold out. Survival alone is the fallback, not the plan.
+      if (this.world.day === 2) {
+        this.hud.objective = 'Day 2 — gather 10 wood and 5 stone for the Signal Pyre, or hold out one more night.';
+      } else if (this.world.day >= 3) {
+        this.hud.objective = 'Day 3 — light the Signal Pyre and walk out, or survive one last night.';
+      } else {
+        this.hud.objective = `Day ${this.world.day} — gather, craft, and be ready for night.`;
+      }
       if (this.world.day > SURVIVE_DAYS_TO_WIN && !this.won) {
         this.won = true;
         this.state = 'won';
       }
+    }
+    // Lighting the pyre ends the tale at once: the smoke is the way out.
+    // A staged screenshot scene never wins: it only poses the shot.
+    if (this.world.pyreLit && !this.won && !this.scene) {
+      this.won = true;
+      this.state = 'won';
+      this.audio.dawnChime();
     }
 
     // Particles and floating text age out.

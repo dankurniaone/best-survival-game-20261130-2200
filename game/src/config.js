@@ -48,6 +48,15 @@ export const WOLF_BITE_COOLDOWN = 1.1;
 export const RABBIT_HEALTH = 6;
 export const RABBIT_SPEED = 150;
 
+// Bramble boars graze the meadow by the pond in daylight. Get too
+// close and one paws the ground, then charges.
+export const BOAR_HEALTH = 40;
+export const BOAR_SPEED = 150;
+export const BOAR_CHARGE_SPEED = 330;
+export const BOAR_DAMAGE = 12;
+export const BOAR_CHARGE_RANGE = 260;
+export const BOAR_WARN_TIME = 0.8;
+
 export const CAMPFIRE_LIGHT = 260;
 export const TORCH_LIGHT = 200;
 export const NIGHT_DARKNESS = 0.86;
@@ -92,6 +101,13 @@ export const RECIPES = [
     cost: { meat: 1 },
     needsFire: true,
     key: '5',
+  },
+  {
+    id: 'pyre',
+    name: 'Signal Pyre',
+    desc: 'A tall pyre of wood and stone. Light it and the vale lets you go.',
+    cost: { wood: 10, stone: 5 },
+    key: '6',
   },
 ];
 

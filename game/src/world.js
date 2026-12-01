@@ -31,6 +31,7 @@ export class World {
     this.flowers = [];
     this.tufts = [];
     this.fires = []; // campfires: {x, y, fuel, lit}
+    this.pyreLit = false; // the Signal Pyre, once built, ends the tale
     this.pond = { x: WORLD_W * 0.72, y: WORLD_H * 0.3, rx: 300, ry: 190 };
     this.spawn = { x: WORLD_W * 0.5, y: WORLD_H * 0.55 };
     this.generate();
@@ -154,6 +155,15 @@ export class World {
     return fire;
   }
 
+  // The Signal Pyre is a campfire built tall: it never burns out, and
+  // its smoke is the way out of the vale.
+  addPyre(x, y) {
+    const pyre = { x, y, fuel: 9999, lit: true, flicker: Math.random() * 10, pyre: true };
+    this.fires.push(pyre);
+    this.pyreLit = true;
+    return pyre;
+  }
+
   // Trees and rocks are solid circles; bushes and fires are not.
   collide(x, y, radius) {
     for (const t of this.trees) {
@@ -203,7 +213,8 @@ export class World {
     }
     for (const f of this.fires) {
       if (!f.lit) continue;
-      f.fuel -= dt * 0.55;
+      // Rain soaks a campfire: it burns through its wood faster.
+      f.fuel -= dt * 0.55 * (this.weather === 'rain' && !f.pyre ? 1.8 : 1);
       f.flicker += dt * 9;
       if (f.fuel <= 0) f.lit = false;
     }
@@ -253,6 +264,14 @@ export class World {
         const got = b.berries;
         b.berries = 0;
         return { kind: 'picked', item: 'berries', amount: got, x: b.x, y: b.y };
+      }
+    }
+    // Grass tufts pull free as fiber: the vale's own twine, for
+    // torches and bandages, without a wolf having to die for it.
+    for (const t of this.tufts) {
+      if (dist(x, y, t.x, t.y) < reach + 8) {
+        this.tufts.splice(this.tufts.indexOf(t), 1);
+        return { kind: 'picked', item: 'fiber', amount: 1, x: t.x, y: t.y };
       }
     }
     return null;

@@ -186,19 +186,23 @@ export class Player {
 
     // Meters: hunger always drains; at night warmth drains unless a
     // fire or a lit torch is close; empty hunger or warmth eats health.
+    // Rain chills: it bites through a cloak unless a fire is near.
     this.hunger = clamp(this.hunger - HUNGER_DRAIN_PER_SEC * dt, 0, PLAYER_MAX_HUNGER);
     if (this.hunger <= 0) this.health -= 2.2 * dt;
     const night = this.world.isNight();
     const nearFire = this.world.nearestFire(this.x, this.y, 300);
+    const raining = this.world.weather === 'rain';
     if (night) {
       if (nearFire) {
         this.warmth = clamp(this.warmth + 14 * dt, 0, PLAYER_MAX_WARMTH);
       } else if (this.hasTorch && this.torchFuel > 0) {
         this.torchFuel -= dt;
-        this.warmth = clamp(this.warmth - 1.5 * dt, 0, PLAYER_MAX_WARMTH);
+        this.warmth = clamp(this.warmth - (raining ? 3 : 1.5) * dt, 0, PLAYER_MAX_WARMTH);
       } else {
-        this.warmth = clamp(this.warmth - 4.5 * dt, 0, PLAYER_MAX_WARMTH);
+        this.warmth = clamp(this.warmth - (raining ? 6 : 4.5) * dt, 0, PLAYER_MAX_WARMTH);
       }
+    } else if (raining && !nearFire) {
+      this.warmth = clamp(this.warmth - 1.2 * dt, 0, PLAYER_MAX_WARMTH);
     } else {
       this.warmth = clamp(this.warmth + 8 * dt, 0, PLAYER_MAX_WARMTH);
     }
@@ -214,20 +218,13 @@ export class Player {
     this.y = fixed.y;
   }
 
-  // One swing: gather from a tree/rock/bush in reach, or hit creatures
-  // inside the arc in front of the player. Returns what happened.
+  // One swing: hit a creature in the arc in front of the player, or
+  // gather from a tree/rock/bush/tuft in reach. Creatures come first:
+  // a swing at a wolf must never pick grass instead.
   resolveSwing(creatures) {
     const reach = this.weaponReach;
     const tipX = this.x + Math.cos(this.aimAngle) * reach * 0.8;
     const tipY = this.y + Math.sin(this.aimAngle) * reach * 0.8;
-    const got = this.world.gatherAt(tipX, tipY, reach * 0.55);
-    if (got) {
-      if (got.amount > 0) {
-        this.addItem(got.item, got.amount);
-        this.gathered += got.amount;
-      }
-      return { type: 'gather', ...got };
-    }
     let hitAny = null;
     for (const c of creatures.list) {
       if (c.dead) continue;
@@ -242,6 +239,11 @@ export class Player {
           if (c.dead && c.kind === 'rabbit') {
             this.addItem('meat', 1);
             this.kills += 1;
+          } else if (c.dead && c.kind === 'boar') {
+            // A boar feeds the vale twice over: meat and fiber.
+            this.addItem('meat', 2);
+            this.addItem('fiber', 1);
+            this.kills += 1;
           } else if (c.dead) {
             this.kills += 1;
             this.addItem('fiber', 1);
@@ -249,6 +251,15 @@ export class Player {
         }
       }
     }
-    return hitAny ?? { type: 'miss', x: tipX, y: tipY };
+    if (hitAny) return hitAny;
+    const got = this.world.gatherAt(tipX, tipY, reach * 0.55);
+    if (got) {
+      if (got.amount > 0) {
+        this.addItem(got.item, got.amount);
+        this.gathered += got.amount;
+      }
+      return { type: 'gather', ...got };
+    }
+    return { type: 'miss', x: tipX, y: tipY };
   }
 }
